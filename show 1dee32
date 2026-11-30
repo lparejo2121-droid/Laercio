@@ -1,0 +1,4 @@
+git show 1dee32d --stat
+git verify-commit 1dee32d
+git log --show-signature -n 3
+git rev-parse HEAD
