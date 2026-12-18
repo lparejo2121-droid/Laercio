@@ -1,0 +1,81 @@
+name: Auditoria CEABAS V46 (9/9)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  auditar-manifesto:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout com histórico completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validar 9/9 âncoras, HEAD 917a872 e hashes
+        env:
+          EXIGIR_HEAD_917A872: "1"
+        run: |
+          python3 - <<'EOF'
+          import hashlib, json, os, re, sys, unicodedata
+
+          ancoras = [
+              "Laercio Goes Parejo",
+              "5070081687",
+              "44.294.512/0001-83",
+              "B5690EEEBB952194",
+              "SN6969509",
+              "0x0000051F",
+              "https://github.com/lparejo2121-droid/CONSELHO-CEABAS-GOLD",
+              "b345917",
+              "d272e9f",
+          ]
+
+          def norm(s: str) -> str:
+              s = unicodedata.normalize("NFD", s)
+              s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+              return s.replace("\r\n", "\n").lower()
+
+          path = "dados/manifesto_v46.json"
+          with open(path, "rb") as f:
+              raw = f.read()
+
+          data = json.loads(raw.decode("utf-8"))
+          for req in (
+              data.get("sistema"),
+              data.get("bancada_fisica", {}).get("identificador"),
+              data.get("bancada_fisica", {}).get("offset_hex"),
+          ):
+              if not req:
+                  sys.exit("FALHA: campo obrigatório ausente.")
+
+          canon = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+          norm_blob = norm(canon)
+
+          faltantes = [a for a in ancoras if norm(a) not in norm_blob]
+          if faltantes:
+              sys.exit(f"FALHA 9/9: {', '.join(faltantes)}")
+
+          if os.environ.get("EXIGIR_HEAD_917A872") == "1":
+              if not re.search(r"(^|[^a-z0-9])917a872([^a-z0-9]|$)", norm_blob):
+                  sys.exit("FALHA HEAD: 917a872 ausente.")
+
+          out = {
+              "status": "VERIFIED_GOLD_LOCK",
+              "arquivo": path,
+              "sha256_bruto": hashlib.sha256(raw).hexdigest(),
+              "sha256_canonico": hashlib.sha256(canon.encode("utf-8")).hexdigest(),
+              "sha512_canonico": hashlib.sha512(canon.encode("utf-8")).hexdigest(),
+          }
+          os.makedirs("dados", exist_ok=True)
+          with open("dados/auditoria_v46.json", "w", encoding="utf-8") as out_f:
+              json.dump(out, out_f, indent=2)
+          print(json.dumps(out, indent=2))
+          EOF
